@@ -16,20 +16,37 @@ namespace GymManagementSystem.Services
             _logger = logger;
         }
 
-        public async Task<IEnumerable<Member>> GetAllAsync()
-            => await _context.Members
-                   .AsNoTracking()
-                   .OrderByDescending(m => m.CreatedDate)
-                   .ToListAsync();
+        public async Task<IEnumerable<Member>> GetAllAsync(int gymTenantId)
+        => await _context.Members
+               .AsNoTracking()
+               .Where(m => m.GymTenantId == gymTenantId)
+               .OrderByDescending(m => m.CreatedDate)
+               .ToListAsync();
 
         public async Task<Member?> GetByIdAsync(int id)
             => await _context.Members
                    .AsNoTracking()
                    .FirstOrDefaultAsync(m => m.Id == id);
 
+        public async Task<IEnumerable<Member>> GetActiveAsync(int gymTenantId)
+        => await _context.Members
+               .AsNoTracking()
+               .Where(m => m.GymTenantId == gymTenantId && m.IsActive)
+               .OrderByDescending(m => m.CreatedDate)
+               .ToListAsync();
+
         public async Task<Member> AddAsync(Member member)
         {
+            bool gymExists = await _context.GymTenants
+                .AnyAsync(x => x.Id == member.GymTenantId);
+
+            if (!gymExists)
+                throw new InvalidOperationException(
+                    $"GymTenant with Id '{member.GymTenantId}' does not exist.");
+
             member.CreatedDate = DateTime.UtcNow;
+            member.ModifyDate = null;
+            member.SubscriptionEndDate = null;
 
             _context.Members.Add(member);
             await _context.SaveChangesAsync();
@@ -40,13 +57,13 @@ namespace GymManagementSystem.Services
             return member;
         }
 
-        public async Task<Member?> UpdateAsync(Member member)
+        public async Task<Member?> UpdateAsync(int id, Member member)
         {
-            var existing = await _context.Members.FindAsync(member.Id);
+            var existing = await _context.Members.FindAsync(id);
 
             if (existing is null)
             {
-                _logger.LogWarning("Update failed — member {MemberId} not found", member.Id);
+                _logger.LogWarning("Update failed — member {MemberId} not found", id);
                 return null;
             }
 
@@ -58,6 +75,8 @@ namespace GymManagementSystem.Services
             existing.Address = member.Address;
             existing.Gender = member.Gender;
             existing.IsActive = member.IsActive;
+            existing.SubscriptionEndDate = member.SubscriptionEndDate;
+            existing.ModifyDate = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
 

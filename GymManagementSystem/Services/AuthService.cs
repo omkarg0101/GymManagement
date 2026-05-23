@@ -22,20 +22,12 @@ namespace GymManagementSystem.Services
         {
             var gym = await _context.GymTenants
                 .FirstOrDefaultAsync(x =>
-                    x.GymShortName == dto.GymShortName);
+                    x.GymShortName == dto.GymShortName && x.Username ==dto.Username && x.Password == dto.Password && x.IsActive );
 
             if (gym == null)
                 return null;
 
-            var user = await _context.GymTenants
-                .FirstOrDefaultAsync(x =>
-                    x.Username == dto.Username &&
-                    x.Password == dto.Password);
-
-            if (user == null)
-                return null;
-
-            return _jwtHelper.GenerateToken(user);
+            return _jwtHelper.GenerateToken(gym);
         }
     }
 }

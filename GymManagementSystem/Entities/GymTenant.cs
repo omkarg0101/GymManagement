@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -54,6 +55,7 @@ public partial class GymTenant
     [InverseProperty("GymTenant")]
     [JsonIgnore]
     public virtual ICollection<Member> Members { get; set; } = new List<Member>();
-
+    [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<GymTenantsSubscription> GymTenantsSubscriptions { get; set; } = new List<GymTenantsSubscription>();
 }

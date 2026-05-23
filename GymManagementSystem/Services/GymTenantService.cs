@@ -28,17 +28,20 @@ namespace GymManagementSystem.Services
         public async Task<GymTenant> CreateAsync(GymTenant entity)
         {
             bool shortNameExists = await _context.GymTenants
-                .AnyAsync(x => x.GymShortName == entity.GymShortName && x.GymName == entity.GymName);
+                .AnyAsync(x => x.GymShortName == entity.GymShortName && x.GymName == entity.GymName && x.Username == entity.Username);
 
             if (shortNameExists)
                 throw new InvalidOperationException(
-                    $"GymName Or GymShortName already exists.");
+                    $"GymName Or GymShortName Or Username already exists.");
 
-            if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= DateTime.UtcNow)
-                throw new InvalidOperationException(
-                    "ExpiryDate must be a future date.");
+            //if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= DateTime.UtcNow)
+            //    throw new InvalidOperationException(
+            //        "Subscription EndDate must be a future date.");
 
             entity.CreatedDate = DateTime.UtcNow;
+            entity.SubscriptionEndDate = null;
+            entity.ModifyDate = null;
+
             _context.GymTenants.Add(entity);
             await _context.SaveChangesAsync();
             return entity;
@@ -50,21 +53,26 @@ namespace GymManagementSystem.Services
             if (existing is null) return null;
 
             bool shortNameTaken = await _context.GymTenants
-                .AnyAsync(x => x.GymShortName == entity.GymShortName && x.Id != id && x.GymName == entity.GymName);
+                .AnyAsync(x => x.GymShortName == entity.GymShortName && x.Id != id && x.GymName == entity.GymName && x.Username == entity.Username);
 
             if (shortNameTaken)
                 throw new InvalidOperationException(
-                    $"GymName Or GymShortName is already taken.");
+                    $"GymName Or GymShortName Or Username is already taken.");
 
             if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= entity.CreatedDate)
                 throw new InvalidOperationException(
-                    "ExpiryDate must be a future date.");
+                    "Subscription EndDate must be a future date.");
 
             existing.GymName = entity.GymName;
             existing.GymShortName = entity.GymShortName;
             existing.Address = entity.Address;
             existing.IsActive = entity.IsActive;
             existing.SubscriptionEndDate = entity.SubscriptionEndDate;
+            existing.ModifyDate = DateTime.UtcNow;
+            existing.Username = entity.Username;
+
+            if(!string.IsNullOrWhiteSpace(entity.Password) && entity.Password != existing.Password)
+                existing.Password = entity.Password;
 
             await _context.SaveChangesAsync();
             return existing;
