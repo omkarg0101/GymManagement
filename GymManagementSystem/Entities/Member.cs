@@ -53,7 +53,10 @@ public partial class Member
 
     [InverseProperty("Member")]
     [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<Payment> Payments { get; set; } = new List<Payment>();
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<MemberSubscription> MemberSubscriptions { get; set; } = new List<MemberSubscription>();
 }

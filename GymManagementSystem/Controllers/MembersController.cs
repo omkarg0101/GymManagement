@@ -23,10 +23,20 @@ namespace GymManagementSystem.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            //var gymTenantId = GetGymTenantId();
-            var result = await _memberService.GetAllAsync();
+            var gymTenantId = GetGymTenantId();
+            var result = await _memberService.GetAllAsync(gymTenantId);
 
             return Ok(new { Success = true, Message = "Members fetched", Data = result });
+        }
+
+        // GET api/members/active
+        [HttpGet("active")]
+        public async Task<IActionResult> GetActive()
+        {
+            var gymTenantId = GetGymTenantId();
+            var result = await _memberService.GetActiveAsync(gymTenantId);
+
+            return Ok(new { Success = true, Message = "Active members fetched", Data = result });
         }
 
         // GET api/members/5
@@ -45,17 +55,23 @@ namespace GymManagementSystem.Controllers
         [HttpPost]
         public async Task<IActionResult> Add([FromBody] Member member)
         {
-            //member.GymTenantId = GetGymTenantId();
-            var result = await _memberService.AddAsync(member);
-
-            return Ok(new { Success = true, Message = "Member added", Data = result });
+            member.GymTenantId = GetGymTenantId();
+            try
+            {
+                var result = await _memberService.AddAsync(member);
+                return Ok(new { Success = true, Message = "Member added", Data = result });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { Success = false, Message = ex.Message });
+            }
         }
 
         // PUT api/members
         [HttpPut]
-        public async Task<IActionResult> Update([FromBody] Member member)
+        public async Task<IActionResult> Update(int id,[FromBody] Member member)
         {
-            var result = await _memberService.UpdateAsync(member);
+            var result = await _memberService.UpdateAsync(id,member);
 
             if (result is null)
                 return NotFound(new { Success = false, Message = "Member not found" });

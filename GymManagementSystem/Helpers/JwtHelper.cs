@@ -20,8 +20,9 @@ namespace GymManagementSystem.Helpers
             var claims = new[]
             {
                 new Claim("Id", user.Id.ToString()),
-                //new Claim("GymTenantId", user.GymTenantId.ToString()),
-                new Claim(ClaimTypes.Name, user.Username)
+                new Claim("GymTenantId", user.Id.ToString()), // GymTenant.Id IS the GymTenantId
+                new Claim(ClaimTypes.Name, user.Username),
+                new Claim("GymShortName", user.GymShortName)
             };
 
             var key = new SymmetricSecurityKey(
@@ -32,8 +33,10 @@ namespace GymManagementSystem.Helpers
                 SecurityAlgorithms.HmacSha256);
 
             var token = new JwtSecurityToken(
+                issuer: _configuration["Jwt:Issuer"],
+                audience: _configuration["Jwt:Audience"],
                 claims: claims,
-                expires: DateTime.Now.AddDays(1),
+                expires: DateTime.UtcNow.AddDays(1),
                 signingCredentials: creds);
 
             return new JwtSecurityTokenHandler()
