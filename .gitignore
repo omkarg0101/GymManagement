@@ -1,0 +1,9 @@
+﻿################################################################################
+# This .gitignore file was automatically created by Microsoft(R) Visual Studio.
+################################################################################
+
+/.vs/GymManagementSystem/CopilotIndices/17.14.1231.31060
+/.vs/GymManagementSystem/DesignTimeBuild
+/.vs
+/GymManagementSystem/bin/Debug/net8.0
+/GymManagementSystem/obj
