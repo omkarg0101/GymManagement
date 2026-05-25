@@ -1,5 +1,7 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace GymManagementSystem.Entities;
 
@@ -21,5 +23,7 @@ public partial class GymTenantsSubscription
 
     public decimal PendingAmount { get; set; }
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual GymTenant GymTenant { get; set; } = null!;
 }

@@ -51,11 +51,6 @@ public partial class Member
     [ValidateNever]
     public virtual GymTenant GymTenant { get; set; } = null!;
 
-    [InverseProperty("Member")]
-    [JsonIgnore]
-    [ValidateNever]
-    public virtual ICollection<Payment> Payments { get; set; } = new List<Payment>();
-
     [JsonIgnore]
     [ValidateNever]
     public virtual ICollection<MemberSubscription> MemberSubscriptions { get; set; } = new List<MemberSubscription>();

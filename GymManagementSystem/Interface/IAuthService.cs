@@ -4,6 +4,6 @@ namespace GymManagementSystem.Interface
 {
     public interface IAuthService
     {
-        Task<string?> LoginAsync(LoginDto dto);
+        Task<LoginResultDto?> LoginAsync(LoginDto dto);
     }
 }

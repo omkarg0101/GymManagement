@@ -19,25 +19,37 @@ namespace GymManagementSystem.Controllers
         [HttpPost("login")]
         public async Task<IActionResult> Login(LoginDto dto)
         {
-            var token = await _authService
-                .LoginAsync(dto);
+            var result = await _authService.LoginAsync(dto);
 
-            if (token == null)
+            if (result == null || !result.Success)
+                return Unauthorized(new
+                {
+                    Success = false,
+                    Message = result?.Message ?? "Invalid credentials"
+                });
+
+            // Store token in HttpOnly cookie
+            Response.Cookies.Append("AuthToken", result.Token!, new CookieOptions
             {
-                return Unauthorized(
-                    new
-                    {
-                        Success = false,
-                        Message = "Invalid credentials"
-                    });
-            }
+                HttpOnly = true,      
+                Secure = true,     
+                SameSite = SameSiteMode.Strict,
+                Expires = DateTimeOffset.UtcNow.AddDays(1)
+            });
 
             return Ok(new
             {
                 Success = true,
-                Message = "Login successful",
-                Data = token
+                Message = result.Message
             });
+        }
+
+        [HttpPost("logout")]
+        public IActionResult Logout()
+        {
+            Response.Cookies.Delete("AuthToken");
+
+            return Ok(new { Success = true, Message = "Logged out successfully" });
         }
     }
 }

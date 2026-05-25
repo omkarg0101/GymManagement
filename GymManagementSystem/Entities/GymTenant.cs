@@ -43,11 +43,6 @@ public partial class GymTenant
     [StringLength(10)]
     public string? Mobile { get; set; }
 
-
-    [InverseProperty("GymTenant")]
-    [JsonIgnore]
-    public virtual ICollection<GymSubscription> GymSubscriptions { get; set; } = new List<GymSubscription>();
-
     [InverseProperty("GymTenant")]
     [JsonIgnore]
     public virtual ICollection<Holiday> Holidays { get; set; } = new List<Holiday>();

@@ -15,8 +15,6 @@ public partial class ApplicationDbContext : DbContext
     {
     }
 
-    public virtual DbSet<GymSubscription> GymSubscriptions { get; set; }
-
     public virtual DbSet<GymTenant> GymTenants { get; set; }
 
     public virtual DbSet<GymTenantsSubscription> GymTenantsSubscriptions { get; set; }
@@ -27,8 +25,6 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<MemberSubscription> MemberSubscriptions { get; set; }
 
-    public virtual DbSet<Payment> Payments { get; set; }
-
     public virtual DbSet<WhatsAppLog> WhatsAppLogs { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -37,22 +33,6 @@ public partial class ApplicationDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<GymSubscription>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__GymSubsc__3214EC07AE942DD5");
-
-            entity.Property(e => e.CreatedDate)
-                .HasDefaultValueSql("(getdate())")
-                .HasColumnType("datetime");
-            entity.Property(e => e.IsActive).HasDefaultValue(true);
-            entity.Property(e => e.PlanType).HasMaxLength(100);
-            entity.Property(e => e.TotalAmountPaid).HasColumnType("decimal(18, 2)");
-
-            entity.HasOne(d => d.GymTenant).WithMany(p => p.GymSubscriptions)
-                .HasForeignKey(d => d.GymTenantId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_GymSubscriptions_GymTenants");
-        });
 
         modelBuilder.Entity<GymTenant>(entity =>
         {
@@ -151,25 +131,7 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.MemberId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_MemberSubscription_Member");
-        });
-
-        modelBuilder.Entity<Payment>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__Payments__3214EC0783D9A875");
-
-            entity.Property(e => e.Amount).HasColumnType("decimal(18, 2)");
-            entity.Property(e => e.Notes).HasMaxLength(500);
-            entity.Property(e => e.PaymentDate)
-                .HasDefaultValueSql("(getdate())")
-                .HasColumnType("datetime");
-            entity.Property(e => e.PaymentMode).HasMaxLength(50);
-
-            entity.HasOne(d => d.Member).WithMany(p => p.Payments)
-                .HasForeignKey(d => d.MemberId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Payments_Members");
-        });
-       
+        });    
 
         modelBuilder.Entity<WhatsAppLog>(entity =>
         {

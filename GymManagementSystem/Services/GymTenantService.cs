@@ -59,9 +59,9 @@ namespace GymManagementSystem.Services
                 throw new InvalidOperationException(
                     $"GymName Or GymShortName Or Username is already taken.");
 
-            if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= entity.CreatedDate)
-                throw new InvalidOperationException(
-                    "Subscription EndDate must be a future date.");
+            //if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= entity.CreatedDate)
+            //    throw new InvalidOperationException(
+            //        "Subscription EndDate must be a future date.");
 
             existing.GymName = entity.GymName;
             existing.GymShortName = entity.GymShortName;

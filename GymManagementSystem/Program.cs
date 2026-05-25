@@ -17,16 +17,14 @@ namespace GymManagementSystem
         {
             var builder = WebApplication.CreateBuilder(args);
 
-            // Add services to the container.
+            // ── Database Connection
+            builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(
+                        builder.Configuration.GetConnectionString("gymCon")));
 
+            // ── Controllers
             builder.Services.AddControllers();
             // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-            builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen();
-
-            builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer( 
-                        builder.Configuration.GetConnectionString("gymCon")));          
-
+            
             // ─── JWT Auth ────────────────────────────────────────────────────────────────
             var jwtKey = builder.Configuration["Jwt:Key"]!;
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -35,52 +33,73 @@ namespace GymManagementSystem
                     options.TokenValidationParameters = new TokenValidationParameters
                     {
                         ValidateIssuerSigningKey = true,
-                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+                        IssuerSigningKey = new SymmetricSecurityKey(
+                                                       Encoding.UTF8.GetBytes(jwtKey)),
                         ValidateIssuer = true,
                         ValidIssuer = builder.Configuration["Jwt:Issuer"],
                         ValidateAudience = true,
                         ValidAudience = builder.Configuration["Jwt:Audience"],
                         ClockSkew = TimeSpan.Zero
                     };
+
+                    // ✅ Read JWT from cookie
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnMessageReceived = context =>
+                        {
+                            var token = context.Request.Cookies["AuthToken"];
+                            if (!string.IsNullOrEmpty(token))
+                                context.Token = token;
+                            return Task.CompletedTask;
+                        }
+                    };
                 });
 
             builder.Services.AddAuthorization();
+
+            // ── DI Services
             builder.Services.AddSingleton<JwtHelper>();
             builder.Services.AddScoped<IJwtService, JwtService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<IGymTenantService, GymTenantService>();
             builder.Services.AddScoped<IMemberService, MemberService>();
             builder.Services.AddScoped<IHolidayService, HolidayService>();
-            builder.Services.AddScoped<IGymSubscriptionService, GymSubscriptionService>();
-            builder.Services.AddScoped<IPaymentService, PaymentService>();
+            builder.Services.AddScoped<IGymTenantsSubscriptionService, GymTenantsSubscriptionService>();
+            builder.Services.AddScoped<IMemberSubscriptionService, MemberSubscriptionService>();
 
-            // ─── Controllers + Swagger ───────────────────────────────────────────────────
-            builder.Services.AddControllers();
+            // Swagger ───────────────────────────────────────────────────
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen(c =>
             {
-                c.SwaggerDoc("v1", new OpenApiInfo { Title = "Gym Management API", Version = "v1" });
-
-                // Add JWT Bearer input box in Swagger UI
-                c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                c.SwaggerDoc("v1", new OpenApiInfo
                 {
-                    Name = "Authorization",
-                    Type = SecuritySchemeType.Http,
-                    Scheme = "Bearer",
-                    BearerFormat = "JWT",
-                    In = ParameterLocation.Header,
-                    Description = "Enter your JWT token. Example: eyJhbGci..."
+                    Title = "Gym Management API",
+                    Version = "v1"
                 });
+
+                // Cookie auth for Swagger
+                c.AddSecurityDefinition("cookieAuth", new OpenApiSecurityScheme
+                {
+                    Name = "AuthToken",
+                    Type = SecuritySchemeType.ApiKey,
+                    In = ParameterLocation.Cookie,
+                    Description = "JWT stored in cookie. Call /api/auth/login first, cookie is set automatically."
+                });
+
                 c.AddSecurityRequirement(new OpenApiSecurityRequirement
-    {
-        {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-            },
-            Array.Empty<string>()
-        }
-    });
+                {
+                    {
+                        new OpenApiSecurityScheme
+                        {
+                            Reference = new OpenApiReference
+                            {
+                                Type = ReferenceType.SecurityScheme,
+                                Id   = "cookieAuth"
+                            }
+                        },
+                        Array.Empty<string>()
+                    }
+                });
             });
 
             // ─── CORS 

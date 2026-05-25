@@ -7,11 +7,12 @@ namespace GymManagementSystem.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public class GymSubscriptionController : ControllerBase
+    public class MemberSubscriptionController : ControllerBase
     {
-        private readonly IGymSubscriptionService _subscriptionService;
+        private readonly IMemberSubscriptionService _subscriptionService;
 
-        public GymSubscriptionController(IGymSubscriptionService subscriptionService)
+        public MemberSubscriptionController(
+            IMemberSubscriptionService subscriptionService)
         {
             _subscriptionService = subscriptionService;
         }
@@ -19,16 +20,17 @@ namespace GymManagementSystem.Controllers
         private int GetGymTenantId()
             => Convert.ToInt32(User.FindFirst("GymTenantId")?.Value);
 
-        // GET api/gymsubscription
+        // GET api/membersubscription
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var result = await _subscriptionService.GetAllAsync();
+            var gymTenantId = GetGymTenantId();
+            var result = await _subscriptionService.GetAllAsync(gymTenantId);
 
             return Ok(new { Success = true, Message = "Subscriptions fetched", Data = result });
         }
 
-        // GET api/gymsubscription/5
+        // GET api/membersubscription/5
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {
@@ -40,12 +42,11 @@ namespace GymManagementSystem.Controllers
             return Ok(new { Success = true, Message = "Subscription fetched", Data = result });
         }
 
-        // GET api/gymsubscription/active
-        [HttpGet("active")]
-        public async Task<IActionResult> GetActive()
+        // GET api/membersubscription/member/5/active
+        [HttpGet("member/{memberId:int}/active")]
+        public async Task<IActionResult> GetActive(int memberId)
         {
-            var gymTenantId = GetGymTenantId();
-            var result = await _subscriptionService.GetActiveSubscriptionAsync(gymTenantId);
+            var result = await _subscriptionService.GetActiveSubscriptionAsync(memberId);
 
             if (result is null)
                 return NotFound(new { Success = false, Message = "No active subscription found" });
@@ -53,15 +54,22 @@ namespace GymManagementSystem.Controllers
             return Ok(new { Success = true, Message = "Active subscription fetched", Data = result });
         }
 
-        // POST api/gymsubscription
+        // POST api/membersubscription
         [HttpPost]
-        public async Task<IActionResult> Add([FromBody] GymSubscription subscription)
+        public async Task<IActionResult> Add([FromBody] MemberSubscription subscription)
         {
+            if (subscription.MemberId <= 0)
+                return BadRequest(new { Success = false, Message = "Valid MemberId is required." });
 
             try
             {
                 var result = await _subscriptionService.AddAsync(subscription);
-                return Ok(new { Success = true, Message = "Subscription added", Data = result });
+                return Ok(new
+                {
+                    Success = true,
+                    Message = "Subscription added and member activated successfully",
+                    Data = result
+                });
             }
             catch (InvalidOperationException ex)
             {
@@ -69,9 +77,9 @@ namespace GymManagementSystem.Controllers
             }
         }
 
-        // PUT api/gymsubscription/5
+        // PUT api/membersubscription/5
         [HttpPut("{id:int}")]
-        public async Task<IActionResult> Update(int id, [FromBody] GymSubscription subscription)
+        public async Task<IActionResult> Update(int id, [FromBody] MemberSubscription subscription)
         {
             try
             {
@@ -88,7 +96,7 @@ namespace GymManagementSystem.Controllers
             }
         }
 
-        // DELETE api/gymsubscription/5
+        // DELETE api/membersubscription/5
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
