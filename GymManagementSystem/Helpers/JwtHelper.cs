@@ -15,32 +15,38 @@ namespace GymManagementSystem.Helpers
             _configuration = configuration;
         }
 
-        public string GenerateToken(GymTenant user)
+        public string GenerateToken(GymUser user, string gymShortName)
         {
-            var claims = new[]
+            var claims = new List<Claim>
             {
-                new Claim("Id", user.Id.ToString()),
-                new Claim("GymTenantId", user.Id.ToString()), // GymTenant.Id IS the GymTenantId
+                new Claim("UserId", user.Id.ToString()),
+                new Claim("GymTenantId", user.GymTenantId.ToString()),
+                new Claim("TokenVersion", user.TokenVersion.ToString()),
                 new Claim(ClaimTypes.Name, user.Username),
-                new Claim("GymShortName", user.GymShortName)
+                new Claim("GymShortName", gymShortName),
+                new Claim(ClaimTypes.Role, Roles.Gym),
+                new Claim(ClaimTypes.Role, user.Role)
             };
 
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]));
+            return Create(claims);
+        }
 
-            var creds = new SigningCredentials(
-                key,
-                SecurityAlgorithms.HmacSha256);
+        public string GenerateAdminToken()
+            => Create(new[] { new Claim(ClaimTypes.Role, Roles.Admin) });
+
+        private string Create(IEnumerable<Claim> claims)
+        {
+            var key = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
 
             var token = new JwtSecurityToken(
                 issuer: _configuration["Jwt:Issuer"],
                 audience: _configuration["Jwt:Audience"],
                 claims: claims,
                 expires: DateTime.UtcNow.AddDays(1),
-                signingCredentials: creds);
+                signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
-            return new JwtSecurityTokenHandler()
-                .WriteToken(token);
+            return new JwtSecurityTokenHandler().WriteToken(token);
         }
     }
 }

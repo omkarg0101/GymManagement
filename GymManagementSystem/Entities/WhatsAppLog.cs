@@ -11,6 +11,8 @@ public partial class WhatsAppLog
     [Key]
     public int Id { get; set; }
 
+    public int GymTenantId { get; set; }
+
     public int? MemberId { get; set; }
 
     [StringLength(20)]

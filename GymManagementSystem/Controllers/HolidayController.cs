@@ -1,84 +1,50 @@
-﻿using GymManagementSystem.Entities;
-using GymManagementSystem.Interface;
-using Microsoft.AspNetCore.Http;
+﻿using GymManagementSystem.DTOs;
+using GymManagementSystem.Helpers;
+using GymManagementSystem.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GymManagementSystem.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = Roles.Subscribed)]
     public class HolidayController : ControllerBase
     {
-        private readonly IHolidayService _holidayService;
+        private readonly HolidayService _service;
 
-        public HolidayController(IHolidayService holidayService)
+        public HolidayController(HolidayService service)
         {
-            _holidayService = holidayService;
+            _service = service;
         }
 
-        private int GetGymTenantId()
-            => Convert.ToInt32(User.FindFirst("GymTenantId")?.Value);
-
-        // GET api/holiday
         [HttpGet]
         public async Task<IActionResult> GetAll()
-        {
-            var result = await _holidayService.GetAllAsync();
+            => Ok(new { Success = true, Message = "Holidays fetched", Data = await _service.GetAllAsync() });
 
-            return Ok(new { Success = true, Message = "Holidays fetched", Data = result });
-        }
-
-        // GET api/holiday/5
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
-        {
-            var result = await _holidayService.GetByIdAsync(id);
+            => Found(await _service.GetByIdAsync(id), "Holiday fetched", "Holiday");
 
-            if (result is null)
-                return NotFound(new { Success = false, Message = "Holiday not found" });
-
-            return Ok(new { Success = true, Message = "Holiday fetched", Data = result });
-        }
-
-        // POST api/holiday
         [HttpPost]
-        public async Task<IActionResult> Add([FromBody] Holiday holiday)
-        {
-            try
-            {
-                var result = await _holidayService.AddAsync(holiday);
-                return Ok(new { Success = true, Message = "Holiday added", Data = result });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Success = false, Message = ex.Message });
-            }
-        }
+        public async Task<IActionResult> Add(HolidayRequest request)
+            => Ok(new { Success = true, Message = "Holiday added", Data = await _service.AddAsync(request) });
 
-        // PUT api/holiday/5
         [HttpPut("{id:int}")]
-        public async Task<IActionResult> Update(int id, [FromBody] Holiday holiday)
-        {
-            var result = await _holidayService.UpdateAsync(id, holiday);
+        public async Task<IActionResult> Update(int id, HolidayRequest request)
+            => Found(await _service.UpdateAsync(id, request), "Holiday updated", "Holiday");
 
-            if (result is null)
-                return NotFound(new { Success = false, Message = "Holiday not found" });
-
-            return Ok(new { Success = true, Message = "Holiday updated", Data = result });
-        }
-
-        // DELETE api/holiday/5
         [HttpDelete("{id:int}")]
+        [Authorize(Roles = Roles.Owner)]
         public async Task<IActionResult> Delete(int id)
-        {
-            var deleted = await _holidayService.DeleteAsync(id);
+            => Deleted(await _service.DeleteAsync(id), "Holiday");
 
-            return Ok(new
-            {
-                Success = deleted,
-                Message = deleted ? "Deleted successfully" : "Holiday not found",
-                Data = deleted
-            });
-        }
+        private IActionResult Found(object? data, string message, string what)
+            => data is null
+                ? NotFound(new { Success = false, Message = $"{what} not found" })
+                : Ok(new { Success = true, Message = message, Data = data });
+
+        private IActionResult Deleted(bool deleted, string what)
+            => Found(deleted ? true : null, "Deleted successfully", what);
     }
 }

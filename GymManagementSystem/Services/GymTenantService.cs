@@ -1,11 +1,13 @@
-﻿using GymManagementSystem.Entities;
-using GymManagementSystem.Interface;
+﻿using GymManagementSystem.DTOs;
+using GymManagementSystem.Entities;
+using GymManagementSystem.Helpers;
+using GymManagementSystem.Rules;
 using Microsoft.EntityFrameworkCore;
 using System;
 
 namespace GymManagementSystem.Services
 {
-    public class GymTenantService : IGymTenantService
+    public class GymTenantService
     {
         private readonly ApplicationDbContext _context;
 
@@ -15,77 +17,110 @@ namespace GymManagementSystem.Services
         }
 
         public async Task<IEnumerable<GymTenant>> GetAllAsync()
-            => await _context.GymTenants.AsNoTracking().ToListAsync();
+            => await WithOwnersAsync(await _context.GymTenants.AsNoTracking().ToListAsync());
 
         public async Task<GymTenant?> GetByIdAsync(int id)
-            => await _context.GymTenants.AsNoTracking()
-                   .FirstOrDefaultAsync(x => x.Id == id);
+            => (await WithOwnersAsync(await _context.GymTenants.AsNoTracking()
+                   .Where(x => x.Id == id).ToListAsync())).FirstOrDefault();
 
         public async Task<IEnumerable<GymTenant>> GetActiveTenantsAsync()
-            => await _context.GymTenants.AsNoTracking()
-                   .Where(x => x.IsActive).ToListAsync();
+            => await WithOwnersAsync(await _context.GymTenants.AsNoTracking()
+                   .Where(x => x.IsActive).ToListAsync());
 
-        public async Task<GymTenant> CreateAsync(GymTenant entity)
+        private async Task<List<GymTenant>> WithOwnersAsync(List<GymTenant> gyms)
         {
-            bool shortNameExists = await _context.GymTenants
-                .AnyAsync(x => x.GymShortName == entity.GymShortName && x.GymName == entity.GymName && x.Username == entity.Username);
+            var ids = gyms.Select(g => g.Id).ToList();
+            var owners = await _context.GymUsers.AsNoTracking()
+                .Where(u => u.Role == Roles.Owner && ids.Contains(u.GymTenantId))
+                .ToListAsync();
 
-            if (shortNameExists)
-                throw new InvalidOperationException(
-                    $"GymName Or GymShortName Or Username already exists.");
+            foreach (var gym in gyms)
+                gym.OwnerUsername = owners.FirstOrDefault(u => u.GymTenantId == gym.Id)?.Username;
 
-            //if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= DateTime.UtcNow)
-            //    throw new InvalidOperationException(
-            //        "Subscription EndDate must be a future date.");
+            return gyms;
+        }
 
-            entity.CreatedDate = DateTime.UtcNow;
-            entity.SubscriptionEndDate = null;
-            entity.ModifyDate = null;
+        public async Task<GymTenant> CreateAsync(GymTenantDto dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.Password))
+                throw new RuleException("Password is required.");
 
-            _context.GymTenants.Add(entity);
+            await EnsureShortNameFreeAsync(dto.GymShortName, 0);
+
+            var entity = new GymTenant { CreatedDate = DateTime.UtcNow, OwnerUsername = dto.Username };
+            Apply(entity, dto);
+
+            _context.GymUsers.Add(new GymUser
+            {
+                GymTenant = entity,
+                Username = dto.Username,
+                PasswordHash = Passwords.Hash(dto.Password),
+                Role = Roles.Owner,
+                CreatedDate = DateTime.UtcNow
+            });
             await _context.SaveChangesAsync();
             return entity;
         }
 
-        public async Task<GymTenant?> UpdateAsync(int id, GymTenant entity)
+        public async Task<GymTenant?> UpdateAsync(int id, GymTenantDto dto)
         {
             var existing = await _context.GymTenants.FindAsync(id);
             if (existing is null) return null;
 
-            bool shortNameTaken = await _context.GymTenants
-                .AnyAsync(x => x.GymShortName == entity.GymShortName && x.Id != id && x.GymName == entity.GymName && x.Username == entity.Username);
+            await EnsureShortNameFreeAsync(dto.GymShortName, id);
 
-            if (shortNameTaken)
-                throw new InvalidOperationException(
-                    $"GymName Or GymShortName Or Username is already taken.");
-
-            if (entity.SubscriptionEndDate.HasValue && entity.SubscriptionEndDate.Value <= entity.CreatedDate)
-                throw new InvalidOperationException(
-                    "Subscription EndDate must be a future date.");
-
-            existing.GymName = entity.GymName;
-            existing.GymShortName = entity.GymShortName;
-            existing.Address = entity.Address;
-            existing.IsActive = entity.IsActive;
-            existing.SubscriptionEndDate = entity.SubscriptionEndDate;
+            Apply(existing, dto);
             existing.ModifyDate = DateTime.UtcNow;
-            existing.Username = entity.Username;
 
-            if(!string.IsNullOrWhiteSpace(entity.Password) && entity.Password != existing.Password)
-                existing.Password = entity.Password;
+            var owner = await _context.GymUsers
+                .FirstOrDefaultAsync(u => u.GymTenantId == id && u.Role == Roles.Owner);
+            if (owner is null)
+            {
+                await _context.SaveChangesAsync();
+                return existing;
+            }
+
+            if (await _context.GymUsers.AnyAsync(u => u.GymTenantId == id && u.Id != owner.Id && u.Username == dto.Username))
+                throw new RuleException("Username already exists.");
+
+            owner.Username = dto.Username;
+            existing.OwnerUsername = dto.Username;
+            if (!string.IsNullOrWhiteSpace(dto.Password))
+            {
+                owner.PasswordHash = Passwords.Hash(dto.Password);
+                owner.TokenVersion++;
+            }
 
             await _context.SaveChangesAsync();
             return existing;
         }
 
+        // Deactivates only: members and payment history must survive.
         public async Task<bool> DeleteAsync(int id)
         {
             var entity = await _context.GymTenants.FindAsync(id);
             if (entity is null) return false;
 
-            _context.GymTenants.Remove(entity);
+            entity.IsActive = false;
+            entity.ModifyDate = DateTime.UtcNow;
             await _context.SaveChangesAsync();
             return true;
+        }
+
+        private async Task EnsureShortNameFreeAsync(string shortName, int ownId)
+        {
+            if (await _context.GymTenants.AnyAsync(x => x.GymShortName == shortName && x.Id != ownId))
+                throw new RuleException("GymShortName already exists.");
+        }
+
+        private static void Apply(GymTenant entity, GymTenantDto dto)
+        {
+            entity.GymName = dto.GymName;
+            entity.GymShortName = dto.GymShortName;
+            entity.Address = dto.Address;
+            entity.Mobile = dto.Mobile;
+            entity.Email = dto.Email;
+            entity.IsActive = dto.IsActive;
         }
     }
 }

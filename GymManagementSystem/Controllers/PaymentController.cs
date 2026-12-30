@@ -1,95 +1,60 @@
-﻿using GymManagementSystem.Entities;
-using GymManagementSystem.Interface;
-using Microsoft.AspNetCore.Http;
+﻿using GymManagementSystem.DTOs;
+using GymManagementSystem.Helpers;
+using GymManagementSystem.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GymManagementSystem.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = Roles.Subscribed)]
     public class PaymentController : ControllerBase
     {
-        private readonly IPaymentService _paymentService;
+        private readonly PaymentService _service;
 
-        public PaymentController(IPaymentService paymentService)
+        public PaymentController(PaymentService service)
         {
-            _paymentService = paymentService;
+            _service = service;
         }
 
-        // GET api/payment
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(int page = 1, int pageSize = 50)
         {
-            var result = await _paymentService.GetAllAsync();
-            return Ok(new { Success = true, Message = "Payments fetched", Data = result });
+            var (items, total) = await _service.GetAllAsync(
+                Math.Clamp(page, 1, 100000), Math.Clamp(pageSize, 1, 200));
+
+            return Ok(new { Success = true, Message = "Payments fetched", Data = items, Total = total });
         }
 
-        // GET api/payment/5
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
-        {
-            var result = await _paymentService.GetByIdAsync(id);
+            => Found(await _service.GetByIdAsync(id), "Payment fetched", "Payment");
 
-            if (result is null)
-                return NotFound(new { Success = false, Message = "Payment not found" });
-
-            return Ok(new { Success = true, Message = "Payment fetched", Data = result });
-        }
-
-        // GET api/payment/member/5
         [HttpGet("member/{memberId:int}")]
         public async Task<IActionResult> GetByMember(int memberId)
-        {
-            var result = await _paymentService.GetByMemberIdAsync(memberId);
-            return Ok(new { Success = true, Message = "Member payments fetched", Data = result });
-        }
+            => Ok(new { Success = true, Message = "Member payments fetched", Data = await _service.GetByMemberIdAsync(memberId) });
 
-        // POST api/payment
         [HttpPost]
-        public async Task<IActionResult> Add([FromBody] Payment payment)
-        {
-            try
-            {
-                var result = await _paymentService.AddAsync(payment);
-                return Ok(new { Success = true, Message = "Payment added", Data = result });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Success = false, Message = ex.Message });
-            }
-        }
+        public async Task<IActionResult> Add(PaymentRequest request)
+            => Ok(new { Success = true, Message = "Payment added", Data = await _service.AddAsync(request) });
 
-        // PUT api/payment/5
         [HttpPut("{id:int}")]
-        public async Task<IActionResult> Update(int id, [FromBody] Payment payment)
-        {
-            try
-            {
-                var result = await _paymentService.UpdateAsync(id, payment);
+        [Authorize(Roles = Roles.Owner)]
+        public async Task<IActionResult> Update(int id, PaymentRequest request)
+            => Found(await _service.UpdateAsync(id, request), "Payment updated", "Payment");
 
-                if (result is null)
-                    return NotFound(new { Success = false, Message = "Payment not found" });
-
-                return Ok(new { Success = true, Message = "Payment updated", Data = result });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Success = false, Message = ex.Message });
-            }
-        }
-
-        // DELETE api/payment/5
         [HttpDelete("{id:int}")]
+        [Authorize(Roles = Roles.Owner)]
         public async Task<IActionResult> Delete(int id)
-        {
-            var deleted = await _paymentService.DeleteAsync(id);
+            => Deleted(await _service.DeleteAsync(id), "Payment");
 
-            return Ok(new
-            {
-                Success = deleted,
-                Message = deleted ? "Deleted successfully" : "Payment not found",
-                Data = deleted
-            });
-        }
+        private IActionResult Found(object? data, string message, string what)
+            => data is null
+                ? NotFound(new { Success = false, Message = $"{what} not found" })
+                : Ok(new { Success = true, Message = message, Data = data });
+
+        private IActionResult Deleted(bool deleted, string what)
+            => Found(deleted ? true : null, "Deleted successfully", what);
     }
 }

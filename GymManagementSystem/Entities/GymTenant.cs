@@ -28,14 +28,12 @@ public partial class GymTenant
     [Column(TypeName = "datetime")]
     public DateTime CreatedDate { get; set; }
 
-    [Column(TypeName = "datetime")]
-    public DateTime? SubscriptionEndDate { get; set; }
+    // Filled by GymTenantService from GymUsers.
+    [NotMapped]
+    public string? OwnerUsername { get; set; }
 
-    [StringLength(100)]
-    public string Username { get; set; } = null!;
-
-    [StringLength(500)]
-    public string Password { get; set; } = null!;
+    [StringLength(200)]
+    public string? Email { get; set; }
 
     [Column(TypeName = "datetime")]
     public DateTime? ModifyDate { get; set; }
@@ -56,6 +54,5 @@ public partial class GymTenant
     [JsonIgnore]
     public virtual ICollection<Member> Members { get; set; } = new List<Member>();
     [JsonIgnore]
-    [ValidateNever]
-    public virtual ICollection<GymTenantsSubscription> GymTenantsSubscriptions { get; set; } = new List<GymTenantsSubscription>();
+    public virtual ICollection<MembershipPlan> MembershipPlans { get; set; } = new List<MembershipPlan>();
 }

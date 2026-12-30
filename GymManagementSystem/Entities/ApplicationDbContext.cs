@@ -6,20 +6,27 @@ namespace GymManagementSystem.Entities;
 
 public partial class ApplicationDbContext : DbContext
 {
-    public ApplicationDbContext()
-    {
-    }
+    private readonly IHttpContextAccessor? _http;
 
-    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, IHttpContextAccessor? http = null)
         : base(options)
     {
+        _http = http;
     }
+
+    // The logged-in user's gym. 0 matches no rows, so a request without a gym sees nothing.
+    public int CurrentGymId
+        => int.TryParse(_http?.HttpContext?.User.FindFirst("GymTenantId")?.Value, out var id) ? id : 0;
+
+    public virtual DbSet<Attendance> Attendances { get; set; }
+
+    public virtual DbSet<GymUser> GymUsers { get; set; }
 
     public virtual DbSet<GymSubscription> GymSubscriptions { get; set; }
 
     public virtual DbSet<GymTenant> GymTenants { get; set; }
 
-    public virtual DbSet<GymTenantsSubscription> GymTenantsSubscriptions { get; set; }
+    public virtual DbSet<MembershipPlan> MembershipPlans { get; set; }
 
     public virtual DbSet<Holiday> Holidays { get; set; }
 
@@ -30,10 +37,6 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<Payment> Payments { get; set; }
 
     public virtual DbSet<WhatsAppLog> WhatsAppLogs { get; set; }
-
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
-        => optionsBuilder.UseSqlServer();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +49,7 @@ public partial class ApplicationDbContext : DbContext
                 .HasColumnType("datetime");
             entity.Property(e => e.IsActive).HasDefaultValue(true);
             entity.Property(e => e.PlanType).HasMaxLength(100);
+            entity.Property(e => e.TotalAmount).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.TotalAmountPaid).HasColumnType("decimal(18, 2)");
 
             entity.HasOne(d => d.GymTenant).WithMany(p => p.GymSubscriptions)
@@ -69,29 +73,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.IsActive).HasDefaultValue(true);
             entity.Property(e => e.Mobile).HasMaxLength(10);
             entity.Property(e => e.ModifyDate).HasColumnType("datetime");
-            entity.Property(e => e.Password).HasMaxLength(500);
-            entity.Property(e => e.SubscriptionEndDate).HasColumnType("datetime");
-            entity.Property(e => e.Username).HasMaxLength(100);
-        });
-
-        modelBuilder.Entity<GymTenantsSubscription>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("PK__GymTenan__3214EC07D200F54D");
-
-            entity.ToTable("GymTenantsSubscription");
-
-            entity.Property(e => e.AmountPaid).HasColumnType("decimal(10, 2)");
-            entity.Property(e => e.CreatedDate)
-                .HasDefaultValueSql("(getdate())")
-                .HasColumnType("datetime");
-            entity.Property(e => e.GymTenantId).HasColumnName("GymTenant_Id");
-            entity.Property(e => e.ModifyDate).HasColumnType("datetime");
-            entity.Property(e => e.PendingAmount).HasColumnType("decimal(10, 2)");
-
-            entity.HasOne(d => d.GymTenant).WithMany(p => p.GymTenantsSubscriptions)
-                .HasForeignKey(d => d.GymTenantId)
-                .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_GymTenantsSubscription_GymTenants");
+            entity.Property(e => e.Email).HasMaxLength(200);
         });
 
         modelBuilder.Entity<Holiday>(entity =>
@@ -103,6 +85,7 @@ public partial class ApplicationDbContext : DbContext
                 .HasColumnType("datetime");
             entity.Property(e => e.Description).HasMaxLength(500);
             entity.Property(e => e.HolidayName).HasMaxLength(200);
+            entity.HasIndex(e => new { e.GymTenantId, e.HolidayDate }).IsUnique();
 
             entity.HasOne(d => d.GymTenant).WithMany(p => p.Holidays)
                 .HasForeignKey(d => d.GymTenantId)
@@ -125,12 +108,28 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.Mobile).HasMaxLength(20);
             entity.Property(e => e.ModifyDate).HasColumnType("datetime");
             entity.Property(e => e.PhotoPath).HasMaxLength(500);
-            entity.Property(e => e.SubscriptionEndDate).HasColumnType("datetime");
+            entity.Property(e => e.EmergencyMobile).HasMaxLength(20);
 
             entity.HasOne(d => d.GymTenant).WithMany(p => p.Members)
                 .HasForeignKey(d => d.GymTenantId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Members_GymTenants");
+        });
+
+        modelBuilder.Entity<MembershipPlan>(entity =>
+        {
+            entity.Property(e => e.Name).HasMaxLength(100);
+            entity.Property(e => e.Price).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.JoiningFee).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.IsActive).HasDefaultValue(true);
+            entity.Property(e => e.CreatedDate)
+                .HasDefaultValueSql("(getdate())")
+                .HasColumnType("datetime");
+            entity.HasIndex(e => new { e.GymTenantId, e.Name }).IsUnique();
+
+            entity.HasOne(d => d.GymTenant).WithMany(p => p.MembershipPlans)
+                .HasForeignKey(d => d.GymTenantId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
         });
 
         modelBuilder.Entity<MemberSubscription>(entity =>
@@ -139,13 +138,17 @@ public partial class ApplicationDbContext : DbContext
 
             entity.ToTable("MemberSubscription");
 
-            entity.Property(e => e.AmountPaid).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.Price).HasColumnType("decimal(10, 2)");
+            entity.Property(e => e.JoiningFee).HasColumnType("decimal(10, 2)");
             entity.Property(e => e.CreatedDate)
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnType("datetime");
             entity.Property(e => e.MemberId).HasColumnName("Member_Id");
             entity.Property(e => e.ModifyDate).HasColumnType("datetime");
-            entity.Property(e => e.PendingAmount).HasColumnType("decimal(10, 2)");
+
+            entity.HasOne(d => d.MembershipPlan).WithMany()
+                .HasForeignKey(d => d.MembershipPlanId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
 
             entity.HasOne(d => d.Member).WithMany(p => p.MemberSubscriptions)
                 .HasForeignKey(d => d.MemberId)
@@ -164,10 +167,10 @@ public partial class ApplicationDbContext : DbContext
                 .HasColumnType("datetime");
             entity.Property(e => e.PaymentMode).HasMaxLength(50);
 
-            entity.HasOne(d => d.Member).WithMany(p => p.Payments)
-                .HasForeignKey(d => d.MemberId)
+            entity.HasOne(d => d.MemberSubscription).WithMany(p => p.Payments)
+                .HasForeignKey(d => d.MemberSubscriptionId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
-                .HasConstraintName("FK_Payments_Members");
+                .HasConstraintName("FK_Payments_MemberSubscription");
         });
        
 
@@ -180,7 +183,51 @@ public partial class ApplicationDbContext : DbContext
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnType("datetime");
             entity.Property(e => e.Status).HasMaxLength(50);
+
+            entity.HasOne<GymTenant>().WithMany()
+                .HasForeignKey(e => e.GymTenantId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+            entity.HasOne<Member>().WithMany()
+                .HasForeignKey(e => e.MemberId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
         });
+
+        modelBuilder.Entity<GymUser>(entity =>
+        {
+            entity.Property(e => e.Username).HasMaxLength(100);
+            entity.Property(e => e.PasswordHash).HasMaxLength(500);
+            entity.Property(e => e.Role).HasMaxLength(20);
+            entity.Property(e => e.CreatedDate)
+                .HasDefaultValueSql("(getdate())")
+                .HasColumnType("datetime");
+            entity.HasIndex(e => new { e.GymTenantId, e.Username }).IsUnique();
+
+            entity.HasOne(d => d.GymTenant).WithMany()
+                .HasForeignKey(d => d.GymTenantId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        modelBuilder.Entity<Attendance>(entity =>
+        {
+            entity.Property(e => e.CheckInUtc)
+                .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            entity.HasIndex(e => new { e.MemberId, e.CheckInUtc });
+            entity.HasIndex(e => e.CheckInUtc);
+
+            entity.HasOne(d => d.Member).WithMany()
+                .HasForeignKey(d => d.MemberId)
+                .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        // Gym data is scoped here, once. Gyms, their users and their subscriptions are not filtered:
+        // the platform admin and sign-in read those.
+        modelBuilder.Entity<Member>().HasQueryFilter(e => e.GymTenantId == CurrentGymId);
+        modelBuilder.Entity<MembershipPlan>().HasQueryFilter(e => e.GymTenantId == CurrentGymId);
+        modelBuilder.Entity<Holiday>().HasQueryFilter(e => e.GymTenantId == CurrentGymId);
+        modelBuilder.Entity<WhatsAppLog>().HasQueryFilter(e => e.GymTenantId == CurrentGymId);
+        modelBuilder.Entity<MemberSubscription>().HasQueryFilter(e => e.Member.GymTenantId == CurrentGymId);
+        modelBuilder.Entity<Payment>().HasQueryFilter(e => e.MemberSubscription.Member.GymTenantId == CurrentGymId);
+        modelBuilder.Entity<Attendance>().HasQueryFilter(e => e.Member.GymTenantId == CurrentGymId);
 
         OnModelCreatingPartial(modelBuilder);
     }
