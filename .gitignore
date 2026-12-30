@@ -8,3 +8,13 @@
 /GymManagementSystem/bin/Debug/net8.0
 /GymManagementSystem/obj
 /GymManagementSystem/.vs/GymManagementSystem
+
+# member photos
+Uploads/
+
+# build output
+bin/
+obj/
+
+# production secrets
+appsettings.Production.json

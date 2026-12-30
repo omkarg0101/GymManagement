@@ -13,7 +13,7 @@ public partial class Payment
     [Key]
     public int Id { get; set; }
 
-    public int MemberId { get; set; }
+    public int MemberSubscriptionId { get; set; }
 
     [Column(TypeName = "decimal(18, 2)")]
     public decimal Amount { get; set; }
@@ -27,9 +27,14 @@ public partial class Payment
     [StringLength(500)]
     public string? Notes { get; set; }
 
-    [ForeignKey("MemberId")]
-    [InverseProperty("Payments")]
+    // For responses. Load MemberSubscription with Member and MembershipPlan.
+    public int? MemberId => MemberSubscription?.MemberId;
+
+    public string? MemberName => MemberSubscription?.MemberName;
+
+    public string? PlanName => MemberSubscription?.PlanName;
+
     [JsonIgnore]
     [ValidateNever]
-    public virtual Member Member { get; set; } = null!;
+    public virtual MemberSubscription MemberSubscription { get; set; } = null!;
 }

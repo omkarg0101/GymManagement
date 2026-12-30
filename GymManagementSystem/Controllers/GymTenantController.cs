@@ -1,5 +1,8 @@
-﻿using GymManagementSystem.Entities;
-using GymManagementSystem.Interface;
+﻿using GymManagementSystem.Services;
+using GymManagementSystem.DTOs;
+using GymManagementSystem.Entities;
+using GymManagementSystem.Helpers;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,78 +12,72 @@ namespace GymManagementSystem.Controllers
     [ApiController]
     public class GymTenantController : ControllerBase
     {
-        private readonly IGymTenantService _gymTenantService;
+        private readonly GymTenantService _gymTenantService;
 
-        public GymTenantController(IGymTenantService gymTenantService)
+        public GymTenantController(GymTenantService gymTenantService)
         {
             _gymTenantService = gymTenantService;
         }
 
         // GET api/gymtenant
         [HttpGet]
-        [ProducesResponseType(typeof(IEnumerable<GymTenant>), StatusCodes.Status200OK)]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> GetAll()
-            => Ok(await _gymTenantService.GetAllAsync());
+            => Ok(new { Success = true, Message = "Gyms fetched", Data = await _gymTenantService.GetAllAsync() });
+
+        // GET api/gymtenant/me : the logged-in gym's own profile
+        [HttpGet("me")]
+        [Authorize(Roles = Roles.Gym)]
+        public async Task<IActionResult> Me()
+            => Ok(new { Success = true, Message = "Gym fetched", Data = await _gymTenantService.GetByIdAsync(User.GymTenantId()) });
 
         // GET api/gymtenant/active
         [HttpGet("active")]
-        [ProducesResponseType(typeof(IEnumerable<GymTenant>), StatusCodes.Status200OK)]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> GetActive()
-            => Ok(await _gymTenantService.GetActiveTenantsAsync());
+            => Ok(new { Success = true, Message = "Active gyms fetched", Data = await _gymTenantService.GetActiveTenantsAsync() });
 
         // GET api/gymtenant/5
         [HttpGet("{id:int}")]
-        [ProducesResponseType(typeof(GymTenant), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> GetById(int id)
         {
             var result = await _gymTenantService.GetByIdAsync(id);
-            return result is null ? NotFound() : Ok(result);
+            return result is null
+                ? NotFound(new { Success = false, Message = "Gym not found" })
+                : Ok(new { Success = true, Message = "Gym fetched", Data = result });
         }
 
         // POST api/gymtenant
         [HttpPost]
-        [ProducesResponseType(typeof(GymTenant), StatusCodes.Status201Created)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> Create([FromBody] GymTenant entity)
+        [Authorize(Roles = Roles.Admin)]
+        public async Task<IActionResult> Create([FromBody] GymTenantDto entity)
         {
-            try
-            {
-                var created = await _gymTenantService.CreateAsync(entity);
-                return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var created = await _gymTenantService.CreateAsync(entity);
+            return CreatedAtAction(nameof(GetById), new { id = created.Id },
+                new { Success = true, Message = "Gym created", Data = created });
         }
 
         // PUT api/gymtenant/5
         [HttpPut("{id:int}")]
-        [ProducesResponseType(typeof(GymTenant), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> Update(int id, [FromBody] GymTenant entity)
+        [Authorize(Roles = Roles.Admin)]
+        public async Task<IActionResult> Update(int id, [FromBody] GymTenantDto entity)
         {
-            try
-            {
-                var updated = await _gymTenantService.UpdateAsync(id, entity);
-                return updated is null ? NotFound() : Ok(updated);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var updated = await _gymTenantService.UpdateAsync(id, entity);
+            return updated is null
+                ? NotFound(new { Success = false, Message = "Gym not found" })
+                : Ok(new { Success = true, Message = "Gym updated", Data = updated });
         }
 
         // DELETE api/gymtenant/5
         [HttpDelete("{id:int}")]
-        [ProducesResponseType(StatusCodes.Status204NoContent)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [Authorize(Roles = Roles.Admin)]
         public async Task<IActionResult> Delete(int id)
         {
             var deleted = await _gymTenantService.DeleteAsync(id);
-            return deleted ? NoContent() : NotFound();
+            return deleted
+                ? Ok(new { Success = true, Message = "Gym deactivated", Data = true })
+                : NotFound(new { Success = false, Message = "Gym not found" });
         }
     }
 }

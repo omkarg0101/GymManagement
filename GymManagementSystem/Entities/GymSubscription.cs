@@ -23,12 +23,17 @@ public partial class GymSubscription
     public string? PlanType { get; set; }
 
     [Column(TypeName = "decimal(18, 2)")]
+    public decimal TotalAmount { get; set; }
+
+    [Column(TypeName = "decimal(18, 2)")]
     public decimal TotalAmountPaid { get; set; }
 
     public bool IsActive { get; set; }
 
     [Column(TypeName = "datetime")]
     public DateTime CreatedDate { get; set; }
+
+    public string? GymName => GymTenant?.GymName;
 
     [ForeignKey("GymTenantId")]
     [InverseProperty("GymSubscriptions")]

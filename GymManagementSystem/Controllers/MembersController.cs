@@ -1,107 +1,82 @@
-﻿using GymManagementSystem.Entities;
-using GymManagementSystem.Interface;
-using Microsoft.AspNetCore.Http;
+﻿using GymManagementSystem.DTOs;
+using GymManagementSystem.Helpers;
+using GymManagementSystem.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GymManagementSystem.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = Roles.Subscribed)]
     public class MembersController : ControllerBase
     {
-        private readonly IMemberService _memberService;
+        private readonly MemberService _service;
 
-        public MembersController(IMemberService memberService)
+        public MembersController(MemberService service)
         {
-            _memberService = memberService;
+            _service = service;
         }
 
-        private int GetGymTenantId()
-            => Convert.ToInt32(User.FindFirst("GymTenantId")?.Value);
-
-        // GET api/members
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> GetAll(string? search, int page = 1, int pageSize = 50)
         {
-            var gymTenantId = GetGymTenantId();
-            var result = await _memberService.GetAllAsync(gymTenantId);
+            var (items, total) = await _service.GetAllAsync(
+                search, Math.Clamp(page, 1, 100000), Math.Clamp(pageSize, 1, 200));
 
-            return Ok(new { Success = true, Message = "Members fetched", Data = result });
+            return Ok(new { Success = true, Message = "Members fetched", Data = items, Total = total });
         }
 
-        // GET api/members/active
         [HttpGet("active")]
         public async Task<IActionResult> GetActive()
-        {
-            var gymTenantId = GetGymTenantId();
-            var result = await _memberService.GetActiveAsync(gymTenantId);
+            => Ok(new { Success = true, Message = "Active members fetched", Data = await _service.GetActiveAsync() });
 
-            return Ok(new { Success = true, Message = "Active members fetched", Data = result });
-        }
+        [HttpGet("expiring")]
+        public async Task<IActionResult> Expiring(int days = 7)
+            => Ok(new { Success = true, Message = "Expiring members", Data = await _service.GetExpiringAsync(Math.Clamp(days, 0, 365)) });
 
-        // GET api/members/5
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
-        {
-            var result = await _memberService.GetByIdAsync(id);
+            => Found(await _service.GetByIdAsync(id), "Member fetched", "Member");
 
-            if (result is null)
-                return NotFound(new { Success = false, Message = "Member not found" });
-
-            return Ok(new { Success = true, Message = "Member fetched", Data = result });
-        }
-
-        // POST api/members
         [HttpPost]
-        public async Task<IActionResult> Add([FromBody] Member member)
-        {
-            member.GymTenantId = GetGymTenantId();
-            try
-            {
-                var result = await _memberService.AddAsync(member);
-                return Ok(new { Success = true, Message = "Member added", Data = result });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { Success = false, Message = ex.Message });
-            }
-        }
+        public async Task<IActionResult> Add(MemberRequest request)
+            => Ok(new { Success = true, Message = "Member added", Data = await _service.AddAsync(request) });
 
-        // PUT api/members
-        [HttpPut]
-        public async Task<IActionResult> Update(int id,[FromBody] Member member)
-        {
-            var result = await _memberService.UpdateAsync(id,member);
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> Update(int id, MemberRequest request)
+            => Found(await _service.UpdateAsync(id, request, User.IsInRole(Roles.Owner)), "Member updated", "Member");
 
-            if (result is null)
-                return NotFound(new { Success = false, Message = "Member not found" });
-
-            return Ok(new { Success = true, Message = "Member updated", Data = result });
-        }
-
-        // DELETE api/members/5
         [HttpDelete("{id:int}")]
+        [Authorize(Roles = Roles.Owner)]
         public async Task<IActionResult> Delete(int id)
-        {
-            //var gymTenantId = GetGymTenantId();
-            var deleted = await _memberService.DeleteAsync(id);
+            => Deleted(await _service.DeleteAsync(id), "Member");
 
-            return Ok(new
-            {
-                Success = deleted,
-                Message = deleted ? "Deleted successfully" : "Member not found",
-                Data = deleted
-            });
+        // multipart form, field name "photo"
+        [HttpPost("{id:int}/photo")]
+        [RequestSizeLimit(3 * 1024 * 1024)]
+        public async Task<IActionResult> UploadPhoto(int id, IFormFile photo)
+            => await _service.SavePhotoAsync(id, photo)
+                ? Ok(new { Success = true, Message = "Photo saved" })
+                : NotFound(new { Success = false, Message = "Member not found" });
+
+        [HttpGet("{id:int}/photo")]
+        public async Task<IActionResult> GetPhoto(int id)
+        {
+            var path = await _service.GetPhotoFileAsync(id);
+
+            if (path is null)
+                return NotFound(new { Success = false, Message = "Photo not found" });
+
+            return PhysicalFile(path, path.EndsWith(".png") ? "image/png" : "image/jpeg");
         }
 
-        // GET api/members/expiring
-        //[HttpGet("expiring")]
-        //public async Task<IActionResult> Expiring()
-        //{
-        //    var gymTenantId = GetGymTenantId();
-        //    var result = await _memberService.ExpiringMembersAsync(gymTenantId);
+        private IActionResult Found(object? data, string message, string what)
+            => data is null
+                ? NotFound(new { Success = false, Message = $"{what} not found" })
+                : Ok(new { Success = true, Message = message, Data = data });
 
-        //    return Ok(new { Success = true, Message = "Expiring members", Data = result });
-        //}
+        private IActionResult Deleted(bool deleted, string what)
+            => Found(deleted ? true : null, "Deleted successfully", what);
     }
 }

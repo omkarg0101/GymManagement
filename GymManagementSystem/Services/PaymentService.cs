@@ -1,10 +1,11 @@
 ﻿using GymManagementSystem.Entities;
-using GymManagementSystem.Interface;
+using GymManagementSystem.DTOs;
+using GymManagementSystem.Rules;
 using Microsoft.EntityFrameworkCore;
 
 namespace GymManagementSystem.Services
 {
-    public class PaymentService : IPaymentService
+    public class PaymentService
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<PaymentService> _logger;
@@ -15,50 +16,62 @@ namespace GymManagementSystem.Services
             _logger = logger;
         }
 
-        public async Task<IEnumerable<Payment>> GetAllAsync()
-            => await _context.Payments
-                   .AsNoTracking()
-                   .OrderByDescending(p => p.PaymentDate)
-                   .ToListAsync();
+        private static IQueryable<Payment> WithNames(IQueryable<Payment> query)
+            => query.Include(p => p.MemberSubscription.Member)
+                    .Include(p => p.MemberSubscription.MembershipPlan);
+
+        public async Task<(IEnumerable<Payment> Items, int Total)> GetAllAsync(int page, int pageSize)
+        {
+            var query = _context.Payments.AsNoTracking();
+
+            var total = await query.CountAsync();
+            var items = await WithNames(query)
+                .OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id)
+                .Skip((page - 1) * pageSize).Take(pageSize)
+                .ToListAsync();
+
+            return (items, total);
+        }
 
         public async Task<Payment?> GetByIdAsync(int id)
-            => await _context.Payments
+            => await WithNames(_context.Payments)
                    .AsNoTracking()
                    .FirstOrDefaultAsync(p => p.Id == id);
 
         public async Task<IEnumerable<Payment>> GetByMemberIdAsync(int memberId)
-            => await _context.Payments
+            => await WithNames(_context.Payments)
                    .AsNoTracking()
-                   .Where(p => p.MemberId == memberId)
+                   .Where(p => p.MemberSubscription.MemberId == memberId)
                    .OrderByDescending(p => p.PaymentDate)
                    .ToListAsync();
 
-        public async Task<Payment> AddAsync(Payment payment)
+        public async Task<Payment> AddAsync(PaymentRequest request)
         {
-            bool memberExists = await _context.Members
-                .AnyAsync(m => m.Id == payment.MemberId);
+            await EnsureWithinTotalAsync(request.MemberSubscriptionId, request.Amount, 0);
 
-            if (!memberExists)
-                throw new InvalidOperationException(
-                    $"Member with Id '{payment.MemberId}' does not exist.");
-
-            if (payment.Amount <= 0)
-                throw new InvalidOperationException(
-                    "Payment amount must be greater than zero.");
-
+            var payment = new Payment
+            {
+                MemberSubscriptionId = request.MemberSubscriptionId,
+                Amount = request.Amount,
+                PaymentMode = request.PaymentMode,
+                Notes = request.Notes,
+                PaymentDate = request.PaymentDate == default ? DateTime.UtcNow : request.PaymentDate
+            };
 
             _context.Payments.Add(payment);
             await _context.SaveChangesAsync();
+            await _context.Entry(payment).Reference(p => p.MemberSubscription).Query()
+                .Include(m => m.Member).Include(m => m.MembershipPlan).LoadAsync();
 
-            _logger.LogInformation("Created payment {PaymentId} for member {MemberId}",
-                payment.Id, payment.MemberId);
+            _logger.LogInformation("Created payment {PaymentId} for membership {MemberSubscriptionId}",
+                payment.Id, payment.MemberSubscriptionId);
 
             return payment;
         }
 
-        public async Task<Payment?> UpdateAsync(int id, Payment payment)
+        public async Task<Payment?> UpdateAsync(int id, PaymentRequest payment)
         {
-            var existing = await _context.Payments.FindAsync(id);
+            var existing = await WithNames(_context.Payments).FirstOrDefaultAsync(p => p.Id == id);
 
             if (existing is null)
             {
@@ -66,14 +79,13 @@ namespace GymManagementSystem.Services
                 return null;
             }
 
-            if (payment.Amount <= 0)
-                throw new InvalidOperationException(
-                    "Payment amount must be greater than zero.");
+            await EnsureWithinTotalAsync(existing.MemberSubscriptionId, payment.Amount, id);
 
             existing.Amount = payment.Amount;
             existing.PaymentMode = payment.PaymentMode;
             existing.Notes = payment.Notes;
-            existing.PaymentDate = payment.PaymentDate;
+            if (payment.PaymentDate != default)
+                existing.PaymentDate = payment.PaymentDate;
 
             await _context.SaveChangesAsync();
 
@@ -84,8 +96,7 @@ namespace GymManagementSystem.Services
 
         public async Task<bool> DeleteAsync(int id)
         {
-            var payment = await _context.Payments
-                .FirstOrDefaultAsync(p => p.Id == id);
+            var payment = await _context.Payments.FirstOrDefaultAsync(p => p.Id == id);
 
             if (payment is null)
             {
@@ -99,6 +110,22 @@ namespace GymManagementSystem.Services
             _logger.LogInformation("Deleted payment {PaymentId}", id);
 
             return true;
+        }
+
+        // shortcut: two simultaneous payments can both pass; use a serializable transaction if counters share members.
+        private async Task EnsureWithinTotalAsync(int subscriptionId, decimal amount, int ownPaymentId)
+        {
+            if (amount <= 0)
+                throw new RuleException("Payment amount must be greater than zero.");
+
+            var subscription = await _context.MemberSubscriptions
+                .AsNoTracking()
+                .Include(s => s.Payments)
+                .FirstOrDefaultAsync(s => s.Id == subscriptionId)
+                ?? throw new RuleException($"Membership with Id '{subscriptionId}' does not exist.");
+
+            var others = subscription.Payments.Where(p => p.Id != ownPaymentId).Sum(p => p.Amount);
+            MembershipTerms.EnsurePaidWithinTotal(subscription.TotalAmount, others + amount);
         }
     }
 }
