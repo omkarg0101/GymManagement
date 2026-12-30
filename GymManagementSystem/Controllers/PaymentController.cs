@@ -27,6 +27,16 @@ namespace GymManagementSystem.Controllers
             return Ok(new { Success = true, Message = "Payments fetched", Data = items, Total = total });
         }
 
+        [HttpGet("summary")]
+        public async Task<IActionResult> Summary()
+        {
+            var summary = await _service.GetSummaryAsync();
+            if (!User.IsInRole(Roles.Owner))
+                summary = summary with { CollectedThisMonth = null, ToCollect = null, MembersDue = null };
+
+            return Ok(new { Success = true, Message = "Summary fetched", Data = summary });
+        }
+
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
             => Found(await _service.GetByIdAsync(id), "Payment fetched", "Payment");

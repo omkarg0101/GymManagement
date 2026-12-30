@@ -16,7 +16,7 @@ Multi-gym app. .NET 8 API + SQL Server (EF Core) in `GymManagementSystem/`; the 
 
 ## Product decisions
 - Joining fee is charged as sent; `null` = none; none on renewal; staff may only send the plan's fee
-- No pending-amount or dues features for now
+- Dues: `GET /api/payment/summary`. Overdue = unpaid balance of a started membership, or lapsed up to 90 days (`Rules/Dues.cs`). Totals are owner-only
 - Attendance API is commented out on purpose
 - "Today" is India time; stored timestamps are UTC
 - Member photos: `Uploads/members/`, database keeps only the file name

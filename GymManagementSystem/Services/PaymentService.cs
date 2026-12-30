@@ -9,11 +9,53 @@ namespace GymManagementSystem.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly ILogger<PaymentService> _logger;
+        private readonly GymCalendar _calendar;
 
-        public PaymentService(ApplicationDbContext context, ILogger<PaymentService> logger)
+        public PaymentService(ApplicationDbContext context, ILogger<PaymentService> logger, GymCalendar calendar)
         {
             _context = context;
             _logger = logger;
+            _calendar = calendar;
+        }
+
+        // shortcut: reads every active member's memberships; aggregate in SQL once a gym has thousands.
+        public async Task<PaymentSummary> GetSummaryAsync()
+        {
+            var today = _calendar.Today;
+            var monthStart = _calendar.MonthStartUtc;
+
+            var collected = await _context.Payments
+                .Where(p => p.PaymentDate >= monthStart)
+                .SumAsync(p => (decimal?)p.Amount) ?? 0;
+
+            var members = await _context.Members.AsNoTracking()
+                .Where(m => m.IsActive)
+                .Include(m => m.MemberSubscriptions).ThenInclude(s => s.MembershipPlan)
+                .Include(m => m.MemberSubscriptions).ThenInclude(s => s.Payments)
+                .ToListAsync();
+
+            var overdue = new List<OverdueItem>();
+            foreach (var member in members)
+            {
+                foreach (var s in member.MemberSubscriptions)
+                {
+                    var balance = s.TotalAmount - s.AmountPaid;
+                    if (Dues.BalanceDaysLate(s.SubscriptionStartDate, balance, today) is { } late)
+                        overdue.Add(new(member.Id, member.FullName, member.Mobile, s.Id,
+                            s.MembershipPlanId, s.MembershipPlan.Name, balance, late));
+                }
+
+                var last = member.MemberSubscriptions.MaxBy(s => s.SubscriptionEndDate);
+                if (last is not null && Dues.RenewalDaysLate(last.SubscriptionEndDate, today) is { } lapsed)
+                {
+                    var plan = last.MembershipPlan;
+                    overdue.Add(new(member.Id, member.FullName, member.Mobile, null,
+                        plan.IsActive ? plan.Id : 0, plan.Name, plan.IsActive ? plan.Price : last.Price, lapsed));
+                }
+            }
+
+            return new(collected, overdue.Sum(o => o.Amount), overdue.Select(o => o.MemberId).Distinct().Count(),
+                overdue.OrderByDescending(o => o.DaysLate).ThenBy(o => o.FullName).ToList());
         }
 
         private static IQueryable<Payment> WithNames(IQueryable<Payment> query)

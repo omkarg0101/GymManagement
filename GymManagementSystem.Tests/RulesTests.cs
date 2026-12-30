@@ -50,6 +50,29 @@ public class MembershipTermsTests
     }
 }
 
+public class DuesTests
+{
+    private static DateOnly D(string s) => DateOnly.Parse(s);
+
+    [Fact]
+    public void A_balance_is_late_from_the_start_date()
+    {
+        Assert.Equal(0, Dues.BalanceDaysLate(D("2027-01-10"), 500, D("2027-01-10")));
+        Assert.Equal(5, Dues.BalanceDaysLate(D("2027-01-05"), 500, D("2027-01-10")));
+        Assert.Null(Dues.BalanceDaysLate(D("2027-01-05"), 0, D("2027-01-10")));
+        Assert.Null(Dues.BalanceDaysLate(D("2027-01-11"), 500, D("2027-01-10")));
+    }
+
+    [Fact]
+    public void A_renewal_is_due_after_the_end_date_for_a_limited_time()
+    {
+        Assert.Null(Dues.RenewalDaysLate(D("2027-01-10"), D("2027-01-10")));
+        Assert.Equal(1, Dues.RenewalDaysLate(D("2027-01-09"), D("2027-01-10")));
+        Assert.Equal(90, Dues.RenewalDaysLate(D("2027-01-10"), D("2027-04-10")));
+        Assert.Null(Dues.RenewalDaysLate(D("2027-01-10"), D("2027-04-11")));
+    }
+}
+
 public class GymCalendarTests
 {
     private class At(string utc) : TimeProvider
