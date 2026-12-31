@@ -19,8 +19,10 @@ Multi-gym app. .NET 8 API + SQL Server (EF Core) in `GymManagementSystem/`; the 
 - Dues: `GET /api/payment/summary`. Overdue = unpaid balance of a started membership, or lapsed up to 90 days (`Rules/Dues.cs`). Totals are owner-only
 - Attendance API is commented out on purpose
 - "Today" is India time; stored timestamps are UTC
+- Automatic reminders: `GymTenants.ReminderDays` (set by the owner, empty = off), sent by `Services/AutoReminders.cs` between 10:00 and 20:00 India time while the app is awake
+- Freeze (owner): extends the membership's end and moves later ones by the same days (`Rules/Freeze.cs`); `FrozenDays` is already inside the end date
 - Member photos: `Uploads/members/`, database keeps only the file name
-- WhatsApp sender is a stub; nothing is really sent
+- Reminders are SMS through textbee (`ISmsSender`); key in `Sms:ApiKey` (user-secrets in dev, never committed). Welcome, payment receipt and reminder texts are in `Services/MemberSms.cs`; override with `Sms:WelcomeTemplate`, `Sms:ReceiptTemplate`, `Sms:DueTemplate`, `Sms:ReminderTemplate`, `Sms:ExpiredTemplate` (placeholders `{name}`, `{gym}`, `{start}`, `{end}`, `{amount}`, `{paid}`, `{balance}`; reminders also `{first}`, `{when}`)
 
 ## Commands
 - Run: `dotnet run --launch-profile https` (https://localhost:7189)
@@ -31,6 +33,6 @@ Multi-gym app. .NET 8 API + SQL Server (EF Core) in `GymManagementSystem/`; the 
 - `ng build`, copy `dist/<app>/browser/*` into `wwwroot/`, publish with Web Deploy
 - Keep "Remove additional files at destination" off, or photos are deleted
 - Live settings: `appsettings.Production.json` (git-ignored)
-- Schema change: add an EF migration, `dotnet ef migrations script --idempotent -o deploy.sql`, run it on the hosted database
+- Schema change: add an EF migration; the API applies pending ones when it starts. Back up the hosted database first
 
 Never commit passwords, keys or connection strings.

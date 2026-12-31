@@ -55,7 +55,9 @@ namespace GymManagementSystem
             builder.Services.AddScoped<GymTenantService>();
             builder.Services.AddScoped<MemberService>();
             builder.Services.AddScoped<MembershipService>();
-            builder.Services.AddScoped<IWhatsAppService, WhatsAppService>();
+            builder.Services.AddHttpClient<ISmsSender, TextBeeSmsSender>(client => client.Timeout = TimeSpan.FromSeconds(15));
+            builder.Services.AddScoped<MemberSms>();
+            builder.Services.AddHostedService<AutoReminders>();
             builder.Services.AddScoped<HolidayService>();
             builder.Services.AddScoped<GymSubscriptionService>();
             builder.Services.AddScoped<PaymentService>();
@@ -115,6 +117,10 @@ namespace GymManagementSystem
             });
 
             var app = builder.Build();
+
+            // Publishing brings the database up to date; a migration that fails stops the app from starting.
+            using (var scope = app.Services.CreateScope())
+                scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.Migrate();
 
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())

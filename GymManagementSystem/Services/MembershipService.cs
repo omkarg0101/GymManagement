@@ -110,8 +110,10 @@ namespace GymManagementSystem.Services
             var end = subscription.SubscriptionEndDate;
             if (planChanged || start != oldStart)
             {
-                end = MembershipTerms.End(start,
-                    planChanged ? plan.DurationMonths : MembershipTerms.Months(oldStart, end));
+                // Frozen days are on top of the term, so they survive the change.
+                end = MembershipTerms.End(start, planChanged ? plan.DurationMonths
+                        : MembershipTerms.Months(oldStart, end.AddDays(-subscription.FrozenDays)))
+                    .AddDays(subscription.FrozenDays);
                 await EnsureNoOverlapAsync(subscription.MemberId, start, end, id);
             }
 
@@ -133,6 +135,69 @@ namespace GymManagementSystem.Services
 
             await _context.SaveChangesAsync();
             return subscription;
+        }
+
+        public async Task<MemberSubscription?> FreezeAsync(int id, DateOnly from, int days)
+        {
+            var subscription = await ForFreezeAsync(id);
+            if (subscription is null) return null;
+
+            Freeze.EnsureValid(subscription.SubscriptionStartDate, subscription.SubscriptionEndDate,
+                subscription.FrozenTo, from, days);
+
+            await MoveEndAsync(subscription, days);
+            subscription.FrozenFrom = from;
+            subscription.FrozenTo = from.AddDays(days - 1);
+
+            await _context.SaveChangesAsync();
+            return subscription;
+        }
+
+        public async Task<MemberSubscription?> EndFreezeAsync(int id)
+        {
+            var subscription = await ForFreezeAsync(id);
+            if (subscription is null) return null;
+
+            var today = _calendar.Today;
+            var unused = subscription is { FrozenFrom: { } from, FrozenTo: { } to }
+                ? Freeze.Unused(from, to, today) : 0;
+            if (unused == 0) throw new RuleException("There is no freeze to end.");
+
+            await MoveEndAsync(subscription, -unused);
+            if (today > subscription.FrozenFrom)
+                subscription.FrozenTo = today.AddDays(-1);
+            else
+                subscription.FrozenFrom = subscription.FrozenTo = null;
+
+            await _context.SaveChangesAsync();
+            return subscription;
+        }
+
+        private Task<MemberSubscription?> ForFreezeAsync(int id)
+            => _context.MemberSubscriptions
+                .Include(s => s.Payments)
+                .Include(s => s.Member)
+                .Include(s => s.MembershipPlan)
+                .FirstOrDefaultAsync(s => s.Id == id);
+
+        // Renewals already bought move with it, so they neither overlap nor lose days.
+        private async Task MoveEndAsync(MemberSubscription subscription, int days)
+        {
+            var later = await _context.MemberSubscriptions
+                .Where(s => s.MemberId == subscription.MemberId && s.SubscriptionStartDate > subscription.SubscriptionEndDate)
+                .ToListAsync();
+            foreach (var next in later)
+            {
+                next.SubscriptionStartDate = next.SubscriptionStartDate.AddDays(days);
+                next.SubscriptionEndDate = next.SubscriptionEndDate.AddDays(days);
+                next.FrozenFrom = next.FrozenFrom?.AddDays(days);
+                next.FrozenTo = next.FrozenTo?.AddDays(days);
+                next.ModifyDate = DateTime.UtcNow;
+            }
+
+            subscription.SubscriptionEndDate = subscription.SubscriptionEndDate.AddDays(days);
+            subscription.FrozenDays += days;
+            subscription.ModifyDate = DateTime.UtcNow;
         }
 
         private async Task EnsureNoOverlapAsync(int memberId, DateOnly start, DateOnly end, int ownId)

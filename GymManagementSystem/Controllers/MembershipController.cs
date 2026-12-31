@@ -13,9 +13,12 @@ namespace GymManagementSystem.Controllers
     {
         private readonly MembershipService _service;
 
-        public MembershipController(MembershipService service)
+        private readonly MemberSms _sms;
+
+        public MembershipController(MembershipService service, MemberSms sms)
         {
             _service = service;
+            _sms = sms;
         }
 
         [HttpGet("plans")]
@@ -40,13 +43,29 @@ namespace GymManagementSystem.Controllers
         // join or renew
         [HttpPost]
         public async Task<IActionResult> Subscribe(MemberSubscriptionDto dto)
-            => Ok(new { Success = true, Message = "Membership added", Data = await _service.SubscribeAsync(dto, User.IsInRole(Roles.Owner)) });
+        {
+            var membership = await _service.SubscribeAsync(dto, User.IsInRole(Roles.Owner));
+            await _sms.WelcomeAsync(membership.Id);
+            return Ok(new { Success = true, Message = "Membership added", Data = membership });
+        }
 
         // fix a wrong plan or start date
         [HttpPut("{id:int}")]
         [Authorize(Roles = Roles.Owner)]
         public async Task<IActionResult> Update(int id, MemberSubscriptionUpdateDto dto)
             => Found(await _service.UpdateAsync(id, dto), "Membership updated", "Membership");
+
+        // pause and extend
+        [HttpPost("{id:int}/freeze")]
+        [Authorize(Roles = Roles.Owner)]
+        public async Task<IActionResult> Freeze(int id, FreezeRequest request)
+            => Found(await _service.FreezeAsync(id, request.From, request.Days), "Membership frozen", "Membership");
+
+        // the member came back early
+        [HttpDelete("{id:int}/freeze")]
+        [Authorize(Roles = Roles.Owner)]
+        public async Task<IActionResult> EndFreeze(int id)
+            => Found(await _service.EndFreezeAsync(id), "Freeze ended", "Membership");
 
         private IActionResult Found(object? data, string message, string what)
             => data is null

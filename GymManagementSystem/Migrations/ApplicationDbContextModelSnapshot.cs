@@ -133,6 +133,10 @@ namespace GymManagementSystem.Migrations
                     b.Property<DateTime?>("ModifyDate")
                         .HasColumnType("datetime");
 
+                    b.Property<string>("ReminderDays")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.HasKey("Id")
                         .HasName("PK__GymTenan__3214EC07D8D64828");
 
@@ -300,6 +304,15 @@ namespace GymManagementSystem.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime")
                         .HasDefaultValueSql("(getdate())");
+
+                    b.Property<int>("FrozenDays")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("FrozenFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("FrozenTo")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("JoiningFee")
                         .HasColumnType("decimal(10, 2)");

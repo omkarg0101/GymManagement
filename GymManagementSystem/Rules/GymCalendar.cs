@@ -17,6 +17,12 @@ public class GymCalendar
     public DateOnly Today
         => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _zone).DateTime);
 
+    public TimeOnly Now
+        => TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _zone).DateTime);
+
+    public DateTime DayStartUtc
+        => TimeZoneInfo.ConvertTimeToUtc(Today.ToDateTime(TimeOnly.MinValue), _zone);
+
     // The UTC instant the current month began for the gyms, to compare with stored timestamps.
     public DateTime MonthStartUtc
         => TimeZoneInfo.ConvertTimeToUtc(new DateTime(Today.Year, Today.Month, 1), _zone);

@@ -19,6 +19,13 @@ public partial class MemberSubscription
 
     public DateOnly SubscriptionEndDate { get; set; }
 
+    // The latest freeze, both days included. FrozenDays counts every freeze and is already in the end date.
+    public DateOnly? FrozenFrom { get; set; }
+
+    public DateOnly? FrozenTo { get; set; }
+
+    public int FrozenDays { get; set; }
+
     // Names for responses. Load Member and MembershipPlan before reading these.
     public string? MemberName => Member?.FullName;
 

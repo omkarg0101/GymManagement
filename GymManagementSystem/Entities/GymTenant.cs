@@ -41,6 +41,11 @@ public partial class GymTenant
     [StringLength(10)]
     public string? Mobile { get; set; }
 
+    // Days before expiry to text members, such as "3,7". Empty = automatic reminders off.
+    [StringLength(30)]
+    [JsonIgnore]
+    public string? ReminderDays { get; set; }
+
 
     [InverseProperty("GymTenant")]
     [JsonIgnore]

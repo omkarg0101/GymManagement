@@ -13,9 +13,12 @@ namespace GymManagementSystem.Controllers
     {
         private readonly PaymentService _service;
 
-        public PaymentController(PaymentService service)
+        private readonly MemberSms _sms;
+
+        public PaymentController(PaymentService service, MemberSms sms)
         {
             _service = service;
+            _sms = sms;
         }
 
         [HttpGet]
@@ -47,7 +50,11 @@ namespace GymManagementSystem.Controllers
 
         [HttpPost]
         public async Task<IActionResult> Add(PaymentRequest request)
-            => Ok(new { Success = true, Message = "Payment added", Data = await _service.AddAsync(request) });
+        {
+            var payment = await _service.AddAsync(request);
+            await _sms.ReceiptAsync(payment);
+            return Ok(new { Success = true, Message = "Payment added", Data = payment });
+        }
 
         [HttpPut("{id:int}")]
         [Authorize(Roles = Roles.Owner)]

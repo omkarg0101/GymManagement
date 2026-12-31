@@ -16,7 +16,10 @@ public partial class ApplicationDbContext : DbContext
 
     // The logged-in user's gym. 0 matches no rows, so a request without a gym sees nothing.
     public int CurrentGymId
-        => int.TryParse(_http?.HttpContext?.User.FindFirst("GymTenantId")?.Value, out var id) ? id : 0;
+        => ActingGymId ?? (int.TryParse(_http?.HttpContext?.User.FindFirst("GymTenantId")?.Value, out var id) ? id : 0);
+
+    // Set only by background work, which has no logged-in user.
+    public int? ActingGymId { get; set; }
 
     public virtual DbSet<Attendance> Attendances { get; set; }
 
@@ -74,6 +77,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.Mobile).HasMaxLength(10);
             entity.Property(e => e.ModifyDate).HasColumnType("datetime");
             entity.Property(e => e.Email).HasMaxLength(200);
+            entity.Property(e => e.ReminderDays).HasMaxLength(30);
         });
 
         modelBuilder.Entity<Holiday>(entity =>
